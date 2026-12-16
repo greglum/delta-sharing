@@ -16,9 +16,9 @@
 
 package io.delta.sharing.client.auth
 
-import java.sql.Timestamp
-import java.time.LocalDateTime
+import java.time.{Instant, LocalDateTime, OffsetDateTime}
 import java.time.format.DateTimeFormatter.ISO_DATE_TIME
+import java.time.format.DateTimeParseException
 
 import org.apache.http.HttpHeaders
 import org.apache.http.client.methods.HttpRequestBase
@@ -32,9 +32,12 @@ private[client] case class BearerTokenAuthProvider(bearerToken: String, expirati
   override def isExpired(): Boolean = {
     if (expirationTime == null) return false
     try {
-      val expirationTimeAsTimeStamp = Timestamp.valueOf(
-        LocalDateTime.parse(expirationTime, ISO_DATE_TIME))
-      expirationTimeAsTimeStamp.before(Timestamp.valueOf(LocalDateTime.now()))
+      try {
+        OffsetDateTime.parse(expirationTime, ISO_DATE_TIME).toInstant.isBefore(Instant.now())
+      } catch {
+        case _: DateTimeParseException =>
+          LocalDateTime.parse(expirationTime, ISO_DATE_TIME).isBefore(LocalDateTime.now())
+      }
     } catch {
       case _: Throwable => false
     }

@@ -15,6 +15,9 @@
  */
 package io.delta.sharing.client.auth
 
+import java.time.{Instant, LocalDateTime, ZoneOffset}
+import java.time.format.DateTimeFormatter.{ISO_LOCAL_DATE_TIME, ISO_OFFSET_DATE_TIME}
+
 import org.apache.http.HttpHeaders
 import org.apache.http.client.methods.HttpGet
 import org.scalatest.funsuite.AnyFunSuite
@@ -49,6 +52,34 @@ class BearerTokenAuthProviderSuite extends AnyFunSuite with MockitoSugar {
     assert(!provider.isExpired())
   }
 
+  Seq(ZoneOffset.ofHours(14), ZoneOffset.ofHours(-12)).foreach { offset =>
+    test(s"BearerTokenAuthProvider should respect the expiration offset $offset") {
+      val pastInstant = Instant.now().minusSeconds(3600)
+      val futureInstant = Instant.now().plusSeconds(3600)
+      val pastExpiration = ISO_OFFSET_DATE_TIME.format(pastInstant.atOffset(offset))
+      val futureExpiration = ISO_OFFSET_DATE_TIME.format(futureInstant.atOffset(offset))
+
+      assert(BearerTokenAuthProvider("test-token", pastExpiration).isExpired(), pastExpiration)
+      assert(
+        !BearerTokenAuthProvider("test-token", futureExpiration).isExpired(),
+        futureExpiration)
+    }
+  }
+
+  test("BearerTokenAuthProvider should accept offset-free expiration times") {
+    val now = LocalDateTime.now()
+    val pastExpiration = ISO_LOCAL_DATE_TIME.format(now.minusHours(1))
+    val futureExpiration = ISO_LOCAL_DATE_TIME.format(now.plusHours(1))
+
+    assert(BearerTokenAuthProvider("test-token", pastExpiration).isExpired())
+    assert(!BearerTokenAuthProvider("test-token", futureExpiration).isExpired())
+  }
+
+  test("BearerTokenAuthProvider should return false for malformed expiration times") {
+    assert(!BearerTokenAuthProvider("test-token", "invalid").isExpired())
+    assert(!BearerTokenAuthProvider("test-token", "2020-01-01T00:00:00+99:00").isExpired())
+  }
+
   test("BearerTokenAuthProvider should return correct expiration time") {
     val token = "test-token"
     val expirationTime = "2021-11-12T00:12:29.0Z"
@@ -62,5 +93,6 @@ class BearerTokenAuthProviderSuite extends AnyFunSuite with MockitoSugar {
     val provider = BearerTokenAuthProvider(token, null)
 
     assert(provider.getExpirationTime().isEmpty)
+    assert(!provider.isExpired())
   }
 }
