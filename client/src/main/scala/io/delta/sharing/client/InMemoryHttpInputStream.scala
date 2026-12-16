@@ -27,6 +27,9 @@ private[sharing] class InMemoryHttpInputStream(uri: URI)
   extends ByteArrayInputStream(IOUtils.toByteArray(uri)) with Seekable with PositionedReadable {
 
   override def seek(pos: Long): Unit = synchronized {
+    if (pos < 0 || pos > count) {
+      throw new EOFException(s"Invalid seek position: $pos (length: $count)")
+    }
     this.pos = pos.toInt
   }
 
@@ -47,7 +50,8 @@ private[sharing] class InMemoryHttpInputStream(uri: URI)
     val oldPos = getPos()
     var nread = -1
     try {
-      seek(position)
+      // Like FSInputStream, a positioned read past the end of the data returns -1.
+      seek(math.min(position, count.toLong))
       nread = read(buffer, offset, length)
     } finally {
       seek(oldPos)
