@@ -14,9 +14,12 @@
 # limitations under the License.
 #
 import re
+import sys
 from datetime import date, datetime
 from functools import partial
+from types import ModuleType
 from typing import Callable, Optional, Sequence, Tuple
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pyarrow as pa
@@ -485,7 +488,6 @@ def test_delta_sharing_table_metadata_removes_capabilities_header_after_failure(
         pytest.param(
             {"jsonPredicateHints": '{"op":"equal"}'}, "jsonPredicateHints", id="predicate"
         ),
-        pytest.param({"use_delta_format": False}, "use_delta_format", id="format"),
     ],
 )
 def test_delta_sharing_snapshot_to_spark_rejects_unsupported_options(
@@ -495,16 +497,67 @@ def test_delta_sharing_snapshot_to_spark_rejects_unsupported_options(
         SharingClient(profile).table("share.schema.table").snapshot(**snapshot_kwargs).to_spark()
 
 
-def test_delta_sharing_table_changes_to_spark_rejects_unsupported_options(
-    profile: DeltaSharingProfile,
-):
-    with pytest.raises(ValueError, match="use_delta_format"):
-        (
-            SharingClient(profile)
+@pytest.mark.parametrize(
+    "load",
+    [
+        pytest.param(
+            lambda profile, **kwargs: load_as_spark(
+                "share.schema.table", delta_sharing_profile=profile, **kwargs
+            ),
+            id="load_as_spark",
+        ),
+        pytest.param(
+            lambda profile, **kwargs: load_table_changes_as_spark(
+                "share.schema.table", starting_version=0, delta_sharing_profile=profile, **kwargs
+            ),
+            id="load_table_changes_as_spark",
+        ),
+        pytest.param(
+            lambda profile, **kwargs: SharingClient(profile)
             .table("share.schema.table")
-            .changes(starting_version=0, use_delta_format=True)
-            .to_spark()
-        )
+            .snapshot(**kwargs)
+            .to_spark(),
+            id="snapshot_to_spark",
+        ),
+        pytest.param(
+            lambda profile, **kwargs: SharingClient(profile)
+            .table("share.schema.table")
+            .changes(starting_version=0, **kwargs)
+            .to_spark(),
+            id="changes_to_spark",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "kwargs,expected",
+    [
+        pytest.param({}, [], id="default"),
+        pytest.param({"use_delta_format": True}, [("responseFormat", "delta")], id="delta"),
+        pytest.param({"use_delta_format": False}, [("responseFormat", "parquet")], id="parquet"),
+    ],
+)
+def test_spark_response_format_option(
+    monkeypatch: pytest.MonkeyPatch,
+    profile: DeltaSharingProfile,
+    load: Callable[..., object],
+    kwargs: dict,
+    expected: list,
+):
+    reader = MagicMock()
+    reader.format.return_value = reader
+    reader.option.return_value = reader
+    pyspark_sql = ModuleType("pyspark.sql")
+    pyspark_sql.SparkSession = MagicMock(  # type: ignore[attr-defined]
+        **{"getActiveSession.return_value": MagicMock(read=reader)}
+    )
+    monkeypatch.setitem(sys.modules, "pyspark", ModuleType("pyspark"))
+    monkeypatch.setitem(sys.modules, "pyspark.sql", pyspark_sql)
+
+    assert load(profile, **kwargs) is reader.load.return_value
+    response_format_options = [
+        c.args for c in reader.option.call_args_list if c.args[0] == "responseFormat"
+    ]
+    assert response_format_options == expected
 
 
 @pytest.mark.skipif(not ENABLE_INTEGRATION, reason=SKIP_MESSAGE)

@@ -246,9 +246,6 @@ class TableSnapshot:
             unsupported_options.append("limit")
         if self._jsonPredicateHints is not None:
             unsupported_options.append("jsonPredicateHints")
-        if self._use_delta_format is not None:
-            # TODO: Support use_delta_format once load_as_spark can pass it through.
-            unsupported_options.append("use_delta_format")
 
         if unsupported_options:
             unsupported = ", ".join(unsupported_options)
@@ -261,6 +258,7 @@ class TableSnapshot:
             version=self._version,
             timestamp=self._timestamp,
             delta_sharing_profile=self._rest_client._profile,
+            use_delta_format=self._use_delta_format,
         )
 
 
@@ -321,12 +319,6 @@ class TableChanges:
         return self._reader().table_changes_to_record_batch_reader(self._cdf_options())
 
     def to_spark(self) -> "PySparkDataFrame":  # noqa: F821
-        if self._use_delta_format is not None:
-            # TODO: Support use_delta_format once load_table_changes_as_spark can pass it through.
-            raise ValueError(
-                "TableChanges.to_spark does not support table changes options: " "use_delta_format"
-            )
-
         return load_table_changes_as_spark(
             self._table_name(),
             starting_version=self._starting_version,
@@ -334,6 +326,7 @@ class TableChanges:
             starting_timestamp=self._starting_timestamp,
             ending_timestamp=self._ending_timestamp,
             delta_sharing_profile=self._rest_client._profile,
+            use_delta_format=self._use_delta_format,
         )
 
 
@@ -466,6 +459,7 @@ def load_as_spark(
     version: Optional[int] = None,
     timestamp: Optional[str] = None,
     delta_sharing_profile: Optional[DeltaSharingProfile] = None,
+    use_delta_format: Optional[bool] = None,
 ) -> "PySparkDataFrame":  # noqa: F821
     """
     Load the shared table using the given url as a Spark DataFrame. `PySpark` must be installed,
@@ -482,6 +476,10 @@ def load_as_spark(
     :type timestamp: Optional[str]
     :param delta_sharing_profile: The DeltaSharingProfile to use for the connection
     :type delta_sharing_profile: Optional[DeltaSharingProfile]
+    :param use_delta_format: Whether to read in delta format or parquet format. Sets the
+      connector's responseFormat option. If not set, the option is not passed and the connector
+      default applies. Use delta format for tables with features such as deletion vectors.
+    :type use_delta_format: Optional[bool]
     :return: A Spark DataFrame representing the shared table.
     """
     try:
@@ -503,6 +501,8 @@ def load_as_spark(
         df.option("versionAsOf", version)
     if timestamp is not None:
         df.option("timestampAsOf", timestamp)
+    if use_delta_format is not None:
+        df.option("responseFormat", "delta" if use_delta_format else "parquet")
     return df.load(url)
 
 
@@ -513,6 +513,7 @@ def load_table_changes_as_spark(
     starting_timestamp: Optional[str] = None,
     ending_timestamp: Optional[str] = None,
     delta_sharing_profile: Optional[DeltaSharingProfile] = None,
+    use_delta_format: Optional[bool] = None,
 ) -> "PySparkDataFrame":  # noqa: F821
     """
     Load the table changes of a shared table as a Spark DataFrame using the given url.
@@ -535,6 +536,10 @@ def load_table_changes_as_spark(
     :type ending_timestamp: Optional[str]
     :param delta_sharing_profile: The DeltaSharingProfile to use for the connection
     :type delta_sharing_profile: Optional[DeltaSharingProfile]
+    :param use_delta_format: Whether to read in delta format or parquet format. Sets the
+      connector's responseFormat option. If not set, the option is not passed and the connector
+      default applies. Use delta format for tables with features such as deletion vectors.
+    :type use_delta_format: Optional[bool]
     :return: A Spark DataFrame representing the table changes.
     """
     try:
@@ -561,6 +566,8 @@ def load_table_changes_as_spark(
         df.option("startingTimestamp", starting_timestamp)
     if ending_timestamp is not None:
         df.option("endingTimestamp", ending_timestamp)
+    if use_delta_format is not None:
+        df.option("responseFormat", "delta" if use_delta_format else "parquet")
     return df.load(url)
 
 
