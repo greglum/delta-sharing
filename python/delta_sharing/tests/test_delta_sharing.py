@@ -17,6 +17,7 @@ import re
 from datetime import date, datetime
 from functools import partial
 from typing import Callable, Optional, Sequence, Tuple
+from unittest.mock import patch
 
 import pandas as pd
 import pyarrow as pa
@@ -505,6 +506,47 @@ def test_delta_sharing_table_changes_to_spark_rejects_unsupported_options(
             .changes(starting_version=0, use_delta_format=True)
             .to_spark()
         )
+
+
+@pytest.mark.parametrize(
+    "load,kwargs,expected",
+    [
+        pytest.param(
+            load_table_changes_as_pandas,
+            {"starting_timestamp": 1716254868.0},
+            "starting_timestamp must be an ISO 8601 string such as 2022-01-01T00:00:00Z, not float",
+            id="pandas starting_timestamp",
+        ),
+        pytest.param(
+            load_table_changes_as_pandas,
+            {"starting_version": 0, "ending_timestamp": datetime(2024, 5, 21)},
+            "ending_timestamp must be an ISO 8601 string such as 2022-01-01T00:00:00Z, "
+            "not datetime",
+            id="pandas ending_timestamp",
+        ),
+        pytest.param(
+            load_table_changes_as_arrow,
+            {"starting_timestamp": datetime(2024, 5, 21)},
+            "starting_timestamp must be an ISO 8601 string such as 2022-01-01T00:00:00Z, "
+            "not datetime",
+            id="arrow starting_timestamp",
+        ),
+        pytest.param(
+            get_table_version,
+            {"starting_timestamp": 1716254868.0},
+            "starting_timestamp must be an ISO 8601 string such as 2022-01-01T00:00:00Z, not float",
+            id="table version starting_timestamp",
+        ),
+    ],
+)
+def test_non_string_timestamp(
+    profile_path: str, load: Callable[..., object], kwargs: dict, expected: str
+):
+    with patch("requests.Session.send") as mock_send:
+        with pytest.raises(TypeError) as e:
+            load(f"{profile_path}#share.schema.table", **kwargs)
+    assert str(e.value) == expected
+    mock_send.assert_not_called()
 
 
 @pytest.mark.skipif(not ENABLE_INTEGRATION, reason=SKIP_MESSAGE)

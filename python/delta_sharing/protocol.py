@@ -369,6 +369,14 @@ class RemoveFile(FileAction):
         return "delete"
 
 
+def check_timestamp(name: str, value: Optional[str]) -> None:
+    if value is not None and not isinstance(value, str):
+        raise TypeError(
+            f"{name} must be an ISO 8601 string such as 2022-01-01T00:00:00Z, "
+            f"not {type(value).__name__}"
+        )
+
+
 @dataclass(frozen=True)
 class CdfOptions:
     starting_version: Optional[int] = None
@@ -376,3 +384,7 @@ class CdfOptions:
     starting_timestamp: Optional[str] = None
     ending_timestamp: Optional[str] = None
     include_historical_metadata: Optional[bool] = None
+
+    def __post_init__(self):
+        check_timestamp("starting_timestamp", self.starting_timestamp)
+        check_timestamp("ending_timestamp", self.ending_timestamp)

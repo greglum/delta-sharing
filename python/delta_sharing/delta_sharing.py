@@ -582,8 +582,10 @@ def load_table_changes_as_pandas(
     :param url: a url under the format "<profile>#<share>.<schema>.<table>".
     :param starting_version: The starting version of table changes.
     :param ending_version: The ending version of table changes.
-    :param starting_timestamp: The starting timestamp of table changes.
-    :param ending_timestamp: The ending timestamp of table changes.
+    :param starting_timestamp: The starting timestamp of table changes, an ISO 8601
+      string such as 2022-01-01T00:00:00Z.
+    :param ending_timestamp: The ending timestamp of table changes, an ISO 8601
+      string such as 2022-01-01T00:00:00Z.
     :param use_delta_format: Whether to use delta format or parquet format. If not set, delta
       format is used only when the table doesn't have change data feed enabled; otherwise parquet.
     :param convert_in_batches: Whether to convert the parquet files to pandas one batch at a time
@@ -629,8 +631,10 @@ def load_table_changes_as_arrow(
     :param url: a url under the format "<profile>#<share>.<schema>.<table>".
     :param starting_version: The starting version of table changes.
     :param ending_version: The ending version of table changes.
-    :param starting_timestamp: The starting timestamp of table changes.
-    :param ending_timestamp: The ending timestamp of table changes.
+    :param starting_timestamp: The starting timestamp of table changes, an ISO 8601
+      string such as 2022-01-01T00:00:00Z.
+    :param ending_timestamp: The ending timestamp of table changes, an ISO 8601
+      string such as 2022-01-01T00:00:00Z.
     :param use_delta_format: Whether to use delta format or parquet format. Default is parquet.
     :return: A PyArrow Table representing the shared table changes.
     """

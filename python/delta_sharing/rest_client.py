@@ -36,6 +36,7 @@ from delta_sharing.protocol import (
     Share,
     Schema,
     Table,
+    check_timestamp,
 )
 
 from delta_sharing._internal_auth import AuthCredentialProviderFactory
@@ -493,6 +494,7 @@ class DataSharingRestClient:
         table: Table,
         starting_timestamp: Optional[str] = None,
     ) -> QueryTableVersionResponse:
+        check_timestamp("starting_timestamp", starting_timestamp)
         query_str = f"/shares/{table.share}/schemas/{table.schema}/tables/{table.name}/version"
         if starting_timestamp is not None:
             query_str += f"?startingTimestamp={quote(starting_timestamp)}"
