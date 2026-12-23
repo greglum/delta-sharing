@@ -17,7 +17,7 @@ import re
 import sys
 from datetime import date, datetime
 from functools import partial
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Callable, Optional, Sequence, Tuple
 from unittest.mock import MagicMock
 
@@ -558,6 +558,58 @@ def test_spark_response_format_option(
         c.args for c in reader.option.call_args_list if c.args[0] == "responseFormat"
     ]
     assert response_format_options == expected
+
+
+def _raise_no_spark_session():
+    raise RuntimeError("No active or default Spark session found.")
+
+
+@pytest.mark.parametrize(
+    "load",
+    [
+        pytest.param(load_as_spark, id="load_as_spark"),
+        pytest.param(load_table_changes_as_spark, id="load_table_changes_as_spark"),
+    ],
+)
+@pytest.mark.parametrize(
+    "has_default_session,session_methods",
+    [
+        pytest.param(True, ["getActiveSession", "active"], id="default session"),
+        pytest.param(False, ["getActiveSession", "active"], id="no session"),
+        pytest.param(False, ["getActiveSession"], id="no session before PySpark 3.5"),
+    ],
+)
+def test_spark_session_from_another_thread(
+    monkeypatch: pytest.MonkeyPatch,
+    profile: DeltaSharingProfile,
+    load: Callable[..., object],
+    has_default_session: bool,
+    session_methods: list,
+):
+    reader = MagicMock()
+    reader.format.return_value = reader
+    reader.option.return_value = reader
+    methods = {
+        "getActiveSession": lambda: None,
+        "active": (
+            (lambda: SimpleNamespace(read=reader))
+            if has_default_session
+            else _raise_no_spark_session
+        ),
+    }
+    pyspark_sql = ModuleType("pyspark.sql")
+    pyspark_sql.SparkSession = SimpleNamespace(  # type: ignore[attr-defined]
+        **{name: methods[name] for name in session_methods}
+    )
+    monkeypatch.setitem(sys.modules, "pyspark", ModuleType("pyspark"))
+    monkeypatch.setitem(sys.modules, "pyspark.sql", pyspark_sql)
+
+    if has_default_session:
+        result = load("share.schema.table", delta_sharing_profile=profile)
+        assert result is reader.load.return_value
+    else:
+        with pytest.raises(AssertionError, match="No active SparkSession was found."):
+            load("share.schema.table", delta_sharing_profile=profile)
 
 
 @pytest.mark.skipif(not ENABLE_INTEGRATION, reason=SKIP_MESSAGE)

@@ -14,7 +14,7 @@
 # limitations under the License.
 #
 from itertools import chain
-from typing import BinaryIO, Iterator, List, Optional, Sequence, TextIO, Tuple, Union
+from typing import Any, BinaryIO, Iterator, List, Optional, Sequence, TextIO, Tuple, Union
 from pathlib import Path
 
 import pandas as pd
@@ -454,6 +454,22 @@ def _apply_options(
     return df
 
 
+def _find_spark_session(session_class: Any) -> Any:
+    """
+    Find the active SparkSession of the current thread, or else the default SparkSession.
+    Return None if there is neither.
+    """
+    spark = session_class.getActiveSession()
+    # getActiveSession only finds a session that is active on the current thread.
+    # SparkSession.active, added in PySpark 3.5, also looks up the default session.
+    if spark is None and hasattr(session_class, "active"):
+        try:
+            spark = session_class.active()
+        except RuntimeError:
+            return None
+    return spark
+
+
 def load_as_spark(
     url: str,
     version: Optional[int] = None,
@@ -488,7 +504,7 @@ def load_as_spark(
         raise ImportError("Unable to import pyspark. `load_as_spark` requires PySpark.")
 
     _validate_url(url, delta_sharing_profile)
-    spark = SparkSession.getActiveSession()
+    spark = _find_spark_session(SparkSession)
     assert spark is not None, (
         "No active SparkSession was found. "
         "`load_as_spark` requires running in a PySpark application."
@@ -550,7 +566,7 @@ def load_table_changes_as_spark(
         )
 
     _validate_url(url, delta_sharing_profile)
-    spark = SparkSession.getActiveSession()
+    spark = _find_spark_session(SparkSession)
     assert spark is not None, (
         "No active SparkSession was found. "
         "`load_table_changes_as_spark` requires running in a PySpark application."
