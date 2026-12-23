@@ -18,6 +18,7 @@ import requests
 from requests.models import Response
 from unittest.mock import patch
 from datetime import datetime
+from typing import Optional
 from delta_sharing._internal_auth import ClientSecretOAuthClient, PrivateKeyOAuthClient
 
 
@@ -84,6 +85,41 @@ def test_oauth_client_should_parse_token_response_correctly(
         assert token.expires_in == expected_expires_in
         assert int(start) <= token.creation_timestamp
         assert token.creation_timestamp <= int(end)
+
+
+@pytest.mark.parametrize(
+    "scope,expected_body",
+    [
+        pytest.param(None, "grant_type=client_credentials", id="no scope"),
+        pytest.param(
+            "https://graph.microsoft.com/.default",
+            "grant_type=client_credentials&scope=https%3A%2F%2Fgraph.microsoft.com%2F.default",
+            id="url",
+        ),
+        pytest.param(
+            "data+read reports&export=1",
+            "grant_type=client_credentials&scope=data%2Bread+reports%26export%3D1",
+            id="reserved characters",
+        ),
+    ],
+)
+def test_oauth_client_should_form_encode_scope(
+    mock_server: MockServer, scope: Optional[str], expected_body: str
+):
+    mock_server.add_response(200, '{"access_token": "token", "expires_in": 3600}')
+
+    with patch("requests.Session.send") as mock_send:
+        mock_send.side_effect = lambda *args, **kwargs: mock_server.get_response()
+        ClientSecretOAuthClient(
+            token_endpoint=mock_server.url,
+            client_id="client-id",
+            client_secret="client-secret",
+            scope=scope,
+        ).client_credentials()
+
+    request = mock_send.call_args.args[0]
+    assert request.body == expected_body
+    assert request.headers["content-type"] == "application/x-www-form-urlencoded"
 
 
 def test_oauth_client_should_handle_401_unauthorized_response(mock_server):

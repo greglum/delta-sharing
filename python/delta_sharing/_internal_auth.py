@@ -175,7 +175,9 @@ class ClientSecretOAuthClient(OAuthClient):
             "authorization": f"Basic {credentials}",
             "content-type": "application/x-www-form-urlencoded",
         }
-        body = f"grant_type=client_credentials{f'&scope={self.scope}' if self.scope else ''}"
+        body = {"grant_type": "client_credentials"}
+        if self.scope:
+            body["scope"] = self.scope
         response = requests.post(self.token_endpoint, headers=headers, data=body)
         response.raise_for_status()
         return self.parse_oauth_token_response(response.text)
